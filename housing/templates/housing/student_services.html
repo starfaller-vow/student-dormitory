@@ -1,0 +1,9 @@
+{% extends 'housing/base.html' %}
+{% block content %}<h1>调宿与报修</h1>
+{% if resident %}<p class="muted">当前在住寝室 {{ resident.bed.room }}</p><div class="cards">
+<section class="card"><h2>申请个人调宿</h2><form method="post">{% csrf_token %}<label>申请原因<textarea name="reason" required maxlength="2000"></textarea></label><button class="primary" name="intent" value="move">提交申请</button></form></section>
+<section class="card"><h2>提交报修</h2><form method="post">{% csrf_token %}<label>故障类别<select name="category"><option>门窗／门锁</option><option>给排水</option><option>照明与用电</option><option>家具</option><option>其他</option></select></label>
+<label>具体位置与故障情况<textarea name="reason" required maxlength="2000"></textarea></label><button class="primary" name="intent" value="repair">提交报修</button></form></section></div>
+{% else %}<p class="message">请在宿管登记实际入住后提交个人调宿或报修。</p>{% endif %}
+<section class="card"><h2>调宿及应急进度</h2>{% for a in moves %}<details><summary>#{{ a.pk }} · {{ a.status }} · {{ a.created_at|date:"m-d H:i" }}</summary><p>{{ a.reason }}</p><p>{{ a.notes }}</p>{% if a.temporary_destination %}<p>临时去向 {{ a.temporary_destination }}</p>{% endif %}</details>{% empty %}<p>暂无记录。</p>{% endfor %}</section>
+<section class="card"><h2>报修进度</h2>{% for a in repairs %}<details><summary>#{{ a.pk }} · {{ a.category }} · {{ a.status }}</summary><p>{{ a.room }} · {{ a.description }}</p><p>{{ a.notes|linebreaksbr }}</p></details>{% empty %}<p>暂无工单。</p>{% endfor %}</section>{% endblock %}

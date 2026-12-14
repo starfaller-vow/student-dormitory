@@ -1,0 +1,16 @@
+<section class="card">
+<form class="actions filters" method="get"><label>学号、姓名、班级、房号或批次 <input name="q" value="{{ request.GET.q }}"></label><button>查询</button><a href="{% url 'staff' section %}">清除</a></form>
+<div class="scroll"><table><thead><tr><th>学生</th><th>床位</th><th>来源与状态</th><th>时间</th><th>操作／说明</th></tr></thead><tbody>
+{% for a in items %}<tr><td>{{ a.student }}</td><td>{{ a.bed }}</td><td>{{ a.get_mode_display }} · <span class="status">{{ a.status }}</span>{% if a.participant %}<br>{{ a.participant.batch }}{% elif a.move.participant %}<br>{{ a.move.participant.batch }}{% endif %}</td>
+<td>确认 {{ a.confirmed_at|date:"m-d H:i" }}{% if a.moved_in_at %}<br>入住 {{ a.moved_in_at|date:"m-d H:i" }}{% endif %}{% if a.ended_at %}<br>结束 {{ a.ended_at|date:"m-d H:i" }}{% endif %}</td>
+<td>{% if section == 'history' %}确认人 {{ a.confirmed_by }}{% if a.previous %}<br>旧床 {{ a.previous.bed }}{% endif %}{% if a.end_reason %}<br>{{ a.end_reason }}{% endif %}
+{% if a.runitem_set.first %}<br><a href="{% url 'staff' 'allocation' %}?run={{ a.runitem_set.first.run_id }}">查看补分运行</a>{% endif %}{% if a.move_id %}<br><a href="{% url 'staff' 'moves' %}#move-{{ a.move_id }}">查看调宿单</a>{% endif %}
+{% elif a.moved_in_at %}<form method="post" action="{% url 'staff_action' 'checkout' %}">{% include 'housing/hidden.html' with id=a.pk %}<input name="reason" required placeholder="迁出原因" aria-label="迁出原因"><button>登记实际迁出</button></form>
+{% else %}<div class="actions">
+<form method="post" action="{% url 'staff_action' 'checkin' %}">{% include 'housing/hidden.html' with id=a.pk %}<button>登记入住</button></form>
+<form method="post" action="{% url 'staff_action' 'handover' %}">{% include 'housing/hidden.html' with id=a.pk %}<button>同日交接</button></form></div>
+{% if a.participant %}<details><summary>核实未报到</summary><form method="post" action="{% url 'staff_action' 'release_bed' %}">{% include 'housing/hidden.html' with id=a.pk %}<input name="reason" required placeholder="核实结果与理由" aria-label="核实结果"><button>确认释放</button></form></details>{% endif %}
+{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">没有找到对应安排。</td></tr>{% endfor %}</tbody></table></div></section>
+{% if section == 'history' %}<section class="card"><h2>最近操作记录</h2><div class="scroll"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>摘要</th></tr></thead><tbody>
+{% for e in events %}<tr><td>{{ e.created_at|date:"m-d H:i" }}</td><td>{{ e.actor }}</td><td>{{ e.action }}</td><td>{{ e.detail }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}

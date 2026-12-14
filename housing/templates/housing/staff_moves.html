@@ -1,0 +1,11 @@
+{% for x in moves %}<section class="card" id="move-{{ x.pk }}"><div class="heading"><h2>#{{ x.pk }} · {{ x.student }} · {% if x.closure_id %}应急调宿{% else %}个人调宿{% endif %}</h2><span class="status">{{ x.status }}</span></div>
+<p>原床位 {{ x.original.bed }}{% if x.participant %} · 原批次 {{ x.participant.batch }}{% endif %}</p><p>{{ x.reason }}{% if x.notes %} · {{ x.notes }}{% endif %}</p>
+{% if x.temporary_destination %}<p>校外临时去向 {{ x.temporary_destination }}</p>{% endif %}
+{% for a in x.assignment_set.all %}<p>{{ a.bed }} · {{ a.status }}</p>{% endfor %}
+{% if x.status == '待审核' %}<form method="post" class="actions" action="{% url 'staff_action' 'approve' %}">{% include 'housing/hidden.html' with id=x.pk %}<input name="reason" placeholder="审核说明" aria-label="审核说明"><button class="primary">通过</button><button formaction="{% url 'staff_action' 'reject' %}">驳回</button></form>
+{% elif x.status == '待床' or x.status == '应急待床' or x.status == '待正式安置' or x.status == '临时待入住' or x.status == '临时在住' %}
+<form method="post" action="{% url 'staff_action' 'move_bed' %}" class="actions">{% include 'housing/hidden.html' with id=x.pk %}<label>可核对的空床 <select name="bed" required><option value="">选择</option>{% for b in beds %}<option value="{{ b.pk }}">{{ b }}</option>{% endfor %}</select></label>
+{% if x.closure_id and x.status != '临时待入住' and x.status != '临时在住' %}<label><input type="checkbox" name="temporary" value="1"> 临时床</label>{% endif %}<button class="primary">确认安排</button></form>
+{% if x.closure_id and x.status == '应急待床' %}<form class="actions" method="post" action="{% url 'staff_action' 'destination' %}">{% include 'housing/hidden.html' with id=x.pk %}<input name="reason" required placeholder="已核实的去向" aria-label="临时去向"><button>登记外部临时去向</button></form>{% endif %}
+{% endif %}
+</section>{% empty %}<section class="card">暂无调宿与应急工单。</section>{% endfor %}

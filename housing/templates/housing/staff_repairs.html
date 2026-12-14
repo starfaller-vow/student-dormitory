@@ -1,0 +1,17 @@
+<section class="card"><h2>报修工单</h2>
+{% for x in repairs %}<details><summary>#{{ x.pk }} · {{ x.room }} · {{ x.category }} · {{ x.status }}</summary><p>{{ x.student }} · {{ x.description }}</p><p>{{ x.notes|linebreaksbr }}</p>
+{% if x.status != '已完成' %}<form class="actions" method="post" action="{% url 'staff_action' 'repair' %}">{% include 'housing/hidden.html' with id=x.pk %}
+<select name="state" aria-label="处理状态"><option value="处理中">处理中</option>{% if x.status == '处理中' %}<option value="已完成">已完成</option>{% endif %}</select>
+<input name="reason" placeholder="处理过程或结果" aria-label="处理记录" required><button>登记处理</button></form>{% endif %}
+<form class="actions" method="post" action="{% url 'staff_action' 'stop' %}">{% include 'housing/hidden.html' with id=x.room_id %}
+<input type="hidden" name="repair" value="{{ x.pk }}"><input name="reason" required placeholder="确实不能居住的原因" aria-label="停用原因"><button>确认停用寝室</button></form>
+</details>{% empty %}<p>暂无报修工单。</p>{% endfor %}</section>
+<section class="card"><h2>停用和复验</h2><form class="actions" method="post" action="{% url 'staff_action' 'stop' %}">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
+<label>寝室 <select name="id" required>{% for room in rooms %}<option value="{{ room.pk }}">{{ room }}</option>{% endfor %}</select></label>
+<input name="reason" required placeholder="停用原因" aria-label="停用原因"><button>确认停用</button></form>
+{% for x in closures %}<details><summary>#{{ x.pk }} · {{ x.room }} · {% if x.ended_at %}已恢复{% else %}停用中{% endif %}</summary>
+<p>{{ x.reason }} · 开始 {{ x.opened_at|date:"m-d H:i" }}{% if x.review_at %} · 复验 {% if x.review_passed %}通过{% else %}未通过{% endif %}{% endif %}</p>
+{% for move in x.move_set.all %}<p><a href="{% url 'staff' 'moves' %}#move-{{ move.pk }}">{{ move.student }} · {{ move.status }}</a></p>{% endfor %}
+{% if not x.ended_at %}<div class="actions"><form class="actions" method="post" action="{% url 'staff_action' 'review' %}">{% include 'housing/hidden.html' with id=x.pk %}<select name="passed" aria-label="复验结果"><option value="0">未通过</option><option value="1">通过</option></select><button>登记复验</button></form>
+{% if x.review_passed %}<form method="post" action="{% url 'staff_action' 'restore' %}">{% include 'housing/hidden.html' with id=x.pk %}<button class="primary">恢复寝室可用</button></form>{% endif %}</div>{% endif %}</details>
+{% empty %}<p>暂无停用记录。</p>{% endfor %}</section>

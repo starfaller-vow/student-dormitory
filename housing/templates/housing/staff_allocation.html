@@ -1,0 +1,24 @@
+{% include 'housing/batch_links.html' %}
+{% if batch %}
+<div class="cards metrics"><div class="card compact">待补分<strong>{{ pending|length }}</strong></div><div class="card compact">空床<strong>{{ capacity }}</strong></div>
+{% if run %}<div class="card compact">运行编号<strong>#{{ run.pk }}</strong></div>{% endif %}</div>
+<section class="card"><div class="heading"><h2>{{ batch.name }}</h2><span class="status">{{ batch.stage }}</span></div>
+<p class="muted">补分目标截止 {{ batch.allocation_due|date:"m-d H:i" }}。没有建议床位的学生仍留在待安排清单。</p>
+<div class="actions">{% if batch.phase == 'allocation' %}<form method="post" action="{% url 'staff_action' 'generate' %}">{% include 'housing/hidden.html' with id=batch.pk %}<button class="primary">生成预览</button></form>{% endif %}
+{% for x in runs %}<a class="button" href="{% url 'staff' section %}?run={{ x.pk }}">运行 #{{ x.pk }}{% if x.invalidated_at %} · 已失效{% elif x.confirmed_at %} · 已确认{% endif %}</a>{% endfor %}</div>
+</section>
+{% if run %}<section class="card"><div class="heading"><h2>补分方案预览</h2><span class="status">{% if run.invalidated_at %}时间已调整 · 请重新生成{% elif run.confirmed_at %}已确认{% else %}预览未占床{% endif %}</span></div>
+<p>规则 {{ run.rule }} · 随机种子 {{ run.seed }} · 生成人 {{ run.created_by }}{% if run.confirmed_by %} · 确认人 {{ run.confirmed_by }}{% endif %}</p>
+{% if replay %}<div class="message">{{ replay }}</div>{% endif %}
+<div class="scroll"><table><thead><tr><th>学生</th><th>最初建议</th><th>当前方案</th><th>最终结果／原因</th><th>操作</th></tr></thead><tbody>
+{% for i in items %}<tr><td>{{ i.participant.student }}</td><td>{{ i.original_bed|default:"—" }}</td><td>{{ i.bed|default:"待安排" }}</td>
+<td>{% if i.final %}{{ i.final.bed }}{% endif %}{% if i.issue %}<span class="warning">{{ i.issue }}</span>{% endif %} {{ i.reason }}</td>
+<td>{% if not run.invalidated_at and not run.confirmed_at and batch.phase == 'allocation' %}<details><summary>调整</summary>
+<form method="post" action="{% url 'staff_action' 'adjust' %}">{% include 'housing/hidden.html' with id=i.pk %}
+<select name="bed" aria-label="拟分配床位"><option value="">留待安排</option>{% for b in beds %}<option value="{{ b.pk }}" {% if b.pk == i.bed_id %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>
+<input name="reason" required placeholder="调整原因" aria-label="调整原因"><button>保存调整</button></form></details>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<div class="actions end"><a class="button" href="?run={{ run.pk }}&replay=1">复算原方案</a>
+{% if not run.invalidated_at and not run.confirmed_at and batch.phase == 'allocation' %}<form method="post" action="{% url 'staff_action' 'confirm' %}">{% include 'housing/hidden.html' with id=run.pk %}<button class="primary">整体确认</button></form>{% endif %}</div>
+</section>{% endif %}
+<section class="card"><h2>待安排名单</h2><ul>{% for p in pending %}<li>{{ p.student }} · {{ p.group }}</li>{% empty %}<li>暂无普通待补分学生。</li>{% endfor %}</ul></section>
+{% endif %}

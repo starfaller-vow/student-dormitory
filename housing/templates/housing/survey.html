@@ -1,0 +1,11 @@
+{% extends 'housing/base.html' %}
+{% block content %}<h1>生活习惯问卷</h1><p class="muted">{{ part.batch }} · 截止 {{ part.batch.select_from|date:"m-d H:i" }}</p>
+<section class="card"><p>四题均可跳过。自选期内，符合条件的学生可查看你匿名的已答项。</p>
+<form method="post">{% csrf_token %}
+{% for q, selected in questions %}<fieldset {% if not editable %}disabled{% endif %}><legend>{{ q.order }}. {{ q.prompt }}</legend><div class="choices">
+<label><input type="radio" name="q{{ q.pk }}" value="" {% if not selected %}checked{% endif %}> 跳过</label>
+{% for option in q.options.all %}<label><input type="radio" name="q{{ q.pk }}" value="{{ option.pk }}" {% if selected == option.pk %}checked{% endif %}> {{ option.text }}</label>{% endfor %}
+</div></fieldset>{% endfor %}
+{% if editable %}<div class="actions"><button class="primary" name="intent" value="save">保存问卷</button><button name="intent" value="clear">清空已保存答案</button></div>
+{% else %}<p class="muted">问卷已关闭，当前仅可查看自己的答案。</p>{% endif %}
+</form></section>{% endblock %}

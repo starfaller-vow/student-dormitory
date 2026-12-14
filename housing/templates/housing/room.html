@@ -1,0 +1,5 @@
+{% extends 'housing/base.html' %}
+{% block content %}<h1>{{ grant.room }}</h1><p class="muted">{{ part.batch.campus }} · 本班剩余 {{ remaining }} 个名额</p>
+<section class="card"><h2>可选床位</h2><div class="actions beds">{% for bed in beds %}<a class="button primary" href="{% url 'confirm_bed' part.pk bed.pk %}">选择 {{ bed.number }} 床</a>{% endfor %}</div></section>
+<section class="card"><h2>室友生活习惯</h2><div class="cards">{% for row in answers %}<div class="compact card"><h3>室友 {{ forloop.counter }}</h3><dl>{% for question, answer in row %}<dt>{{ question }}</dt><dd>{{ answer }}</dd>{% endfor %}</dl></div>{% empty %}<p>当前没有可查看的问卷答案。</p>{% endfor %}</div></section>
+<a class="button" href="{% url 'choose' part.pk %}">返回寝室列表</a>{% endblock %}

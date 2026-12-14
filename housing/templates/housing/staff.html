@@ -1,0 +1,12 @@
+{% extends 'housing/base.html' %}
+{% block content %}<h1>{{ title }}</h1>
+{% if section == "desk" %}
+<p class="muted">查看当前待办，按批次和业务类型处理。</p>
+<div class="cards metrics">{% for label, count, section in metrics %}<a class="card compact" href="{% url 'staff' section %}"><span>{{ label }}</span><strong>{{ count }}</strong></a>{% endfor %}</div>
+{% include 'housing/batch_links.html' with section='batches' %}
+{% elif section == 'batches' %}{% include 'housing/staff_batches.html' %}
+{% elif section == 'allocation' %}{% include 'housing/staff_allocation.html' %}
+{% elif section == 'checkin' or section == 'history' %}{% include 'housing/staff_arrangements.html' %}
+{% elif section == 'moves' %}{% include 'housing/staff_moves.html' %}
+{% elif section == 'repairs' %}{% include 'housing/staff_repairs.html' %}
+{% endif %}{% endblock %}

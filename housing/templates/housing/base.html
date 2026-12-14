@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}学生住宿管理{% endblock %}</title><link rel="stylesheet" href="{% static 'housing/app.css' %}"></head>
+<body><header class="top"><a class="brand" href="{% url 'home' %}"><span class="mark" aria-hidden="true">宿</span>学生住宿管理</a>
+{% if user.is_authenticated %}<div class="identity">{{ user.get_full_name|default:user.username }}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">退出登录</button></form></div>{% endif %}</header>
+{% if user.is_authenticated %}<aside class="nav" aria-label="主导航">
+{% if user.is_staff %}
+<a href="{% url 'staff' 'desk' %}" {% if section == 'desk' %}aria-current="page"{% endif %}>工作台</a>
+<a href="{% url 'staff' 'batches' %}" {% if section == 'batches' %}aria-current="page"{% endif %}>分配批次</a>
+<a href="{% url 'staff' 'allocation' %}" {% if section == 'allocation' %}aria-current="page"{% endif %}>批量补分</a>
+<a href="{% url 'staff' 'checkin' %}" {% if section == 'checkin' %}aria-current="page"{% endif %}>入住与搬迁</a>
+<a href="{% url 'staff' 'moves' %}" {% if section == 'moves' %}aria-current="page"{% endif %}>调宿与应急</a>
+<a href="{% url 'staff' 'repairs' %}" {% if section == 'repairs' %}aria-current="page"{% endif %}>维修与停用</a>
+<a href="{% url 'staff' 'history' %}" {% if section == 'history' %}aria-current="page"{% endif %}>历史查询</a>
+<a href="{% url 'admin:index' %}">基础资料</a>
+{% else %}
+<a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>住宿首页</a>
+{% if part %}
+<a href="{% url 'survey' part.pk %}" {% if request.resolver_match.url_name == 'survey' %}aria-current="page"{% endif %}>生活习惯问卷</a>
+<a href="{% url 'choose' part.pk %}" {% if request.resolver_match.url_name == 'choose' or request.resolver_match.url_name == 'room' or request.resolver_match.url_name == 'confirm_bed' %}aria-current="page"{% endif %}>自主选床</a>
+{% endif %}
+<a href="{% url 'home' %}#arrangements">住宿安排</a>
+<a href="{% url 'student_services' %}" {% if request.resolver_match.url_name == 'student_services' %}aria-current="page"{% endif %}>调宿与报修</a>
+{% endif %}</aside>{% endif %}
+<main class="{% if user.is_authenticated %}workspace{% else %}welcome{% endif %}">
+{% for message in messages %}<div role="status" class="message {{ message.tags }}">{{ message }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main></body></html>

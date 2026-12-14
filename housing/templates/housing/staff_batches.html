@@ -1,0 +1,38 @@
+{% include 'housing/batch_links.html' %}
+{% if editing %}<section class="card"><h2>{% if batch %}编辑草稿{% else %}新建批次{% endif %}</h2><form method="post">{% csrf_token %}{{ form.as_p }}
+<button class="primary">保存草稿</button></form></section>
+{% else %}<a class="button primary" href="{% url 'staff' section %}?edit=1">新建批次</a>{% endif %}
+{% if batch %}
+<section class="card"><div class="heading"><h2>{{ batch.name }}</h2><span class="status">{{ batch.stage }}</span></div><p>{{ batch.campus }} · {{ batch.get_kind_display }} · {{ batch.participants.count }} 人</p>
+<div class="cards">
+<div><strong>问卷填写</strong><br>{{ batch.survey_from|date:"m-d H:i" }} 至 {{ batch.select_from|date:"m-d H:i" }}</div>
+<div><strong>自主选床</strong><br>{{ batch.select_from|date:"m-d H:i" }} 至 {{ batch.select_until|date:"m-d H:i" }}</div>
+<div><strong>补分目标截止</strong><br>{{ batch.allocation_due|date:"m-d H:i" }}</div>
+<div><strong>入住登记</strong><br>{{ batch.checkin_from|date:"m-d H:i" }} 至 {{ batch.checkin_until|date:"m-d H:i" }}</div>
+</div>
+<div class="actions">{% if not batch.published_at %}<a class="button" href="?batch={{ batch.pk }}&edit=1">编辑草稿</a>
+<form method="post" action="{% url 'staff_action' 'publish' %}">{% include 'housing/hidden.html' with id=batch.pk %}
+<button formaction="{% url 'staff_action' 'preflight' %}">发布前检查</button><button class="primary">发布批次</button></form>
+{% elif not batch.completed_at %}<a class="button primary" href="{% url 'schedule' batch.pk %}">调整时间</a>
+<a class="button" href="{% url 'staff' 'allocation' %}?batch={{ batch.pk }}">查看补分</a>
+{% if batch.phase == 'allocation' %}<form method="post" action="{% url 'staff_action' 'finish' %}">{% include 'housing/hidden.html' with id=batch.pk %}<button class="primary">确认批次完成</button></form>{% endif %}{% endif %}</div></section>
+<section class="card" id="roster"><h2>批次名单</h2>
+{% if not batch.published_at %}<form class="actions" method="post" action="{% url 'staff_action' 'students' %}">{% include 'housing/hidden.html' with id=batch.pk %}
+<label>学生学号（空格或逗号隔开） <input name="numbers" required></label><button>添加到名单</button></form>{% endif %}
+<div class="scroll"><table><thead><tr><th>学生</th><th>资格</th><th>分配进度</th><th>操作</th></tr></thead><tbody>
+{% for line in people %}<tr><td>{{ line.record.student }}</td><td>{% if line.record.withdrawn_at %}已撤销：{{ line.record.withdraw_reason }}{% else %}有效{% endif %}</td><td>{% if line.formal %}{{ line.formal.bed }}{% elif line.emergency %}应急处理中{% else %}待分配{% endif %}</td><td>{% if not line.record.withdrawn_at and not batch.completed_at %}
+<details><summary>撤销资格</summary><form method="post" action="{% url 'staff_action' 'withdraw' %}">{% include 'housing/hidden.html' with id=line.record.pk %}<input name="reason" required placeholder="核实后的原因" aria-label="撤销原因"><button>确认撤销</button></form></details>{% endif %}</td></tr>{% empty %}<tr><td colspan="4">暂无参与者。</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="card" id="grants"><h2>划拨房源与班级名额</h2>
+{% if not batch.completed_at %}<form method="post" action="{% url 'staff_action' 'grant' %}" class="form-grid">{% include 'housing/hidden.html' with id=batch.pk %}
+<label>寝室<select name="room" required>{% for x in rooms %}<option value="{{ x.pk }}">{{ x }}</option>{% endfor %}</select></label>
+<label>班级编号:名额 <input name="counts" required placeholder="如 1:3 2:1"></label>
+<label>变更原因<input name="reason" maxlength="250" {% if batch.published_at %}required{% endif %}></label><button>保存房源与名额</button>
+</form><details><summary>查看班级编号</summary><ul>{% for g in groups %}<li>{{ g.pk }} · {{ g.department }} · {{ g.name }}</li>{% endfor %}</ul></details>{% endif %}
+<div class="scroll"><table><thead><tr><th>寝室</th><th>班级名额</th><th>划拨状态</th><th>操作</th></tr></thead><tbody>
+{% for g in grants %}<tr><td>{{ g.room }}</td><td>{% for q in g.quotas.all %}{{ q.group }} {{ q.count }} 个{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+<td>{% if g.released_at %}已释放{% elif g.paused %}暂停，划拨权保留{% elif g.enabled_at %}启用{% else %}草稿{% endif %}</td>
+<td>{% if not g.released_at and not batch.completed_at %}<details><summary>划拨操作</summary>
+<form method="post" action="{% url 'staff_action' 'release' %}">{% include 'housing/hidden.html' with id=g.pk %}<input aria-label="释放原因" name="reason" required placeholder="释放原因"><button>释放划拨</button></form>
+{% if g.paused %}<form method="post" action="{% url 'staff_action' 'resume' %}">{% include 'housing/hidden.html' with id=g.pk %}<input aria-label="恢复原因" name="reason" required placeholder="恢复原因"><button>恢复房源</button></form>{% endif %}</details>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4">尚未划拨房源。</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}

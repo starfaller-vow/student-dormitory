@@ -1,0 +1,36 @@
+{% extends 'housing/base.html' %}
+{% block content %}
+<a href="{% url 'staff' 'batches' %}?batch={{ batch.pk }}">← 返回分配批次</a>
+<h1>调整时间</h1>
+<div class="heading"><h2>{{ batch.name }} <span class="status">{{ batch.stage }}</span></h2>
+<span class="muted">北京时间 · 页面打开于 {{ now|date:"Y-m-d H:i:s" }}</span></div>
+{% if batch.is_demo %}
+<section class="hero">
+<div><h2>快速切换演示阶段</h2>
+<p>点击后立即生效。问卷、选床、补分目标和入住各按所选时长顺排，保留原有问卷和床位。</p>
+{% if has_choices %}<p class="muted">已有选床记录，不能退回问卷。可在“新生问卷演示”中测试填写问卷。</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<div class="actions">
+<label>每阶段时长
+<select name="hours"><option value="1">1 小时</option><option value="24" selected>24 小时</option><option value="168">7 天</option></select></label>
+{% if not has_choices %}<button name="phase" value="survey">立即开放问卷</button>{% endif %}
+<button name="phase" value="choose">立即开放选床</button>
+<button name="phase" value="allocation">立即进入补分</button>
+</div></form></div></section>
+{% endif %}
+<section class="card">
+<h2>自定义时间段</h2>
+<p class="muted">问卷在选床开始时关闭，选床截止后进入补分。补分目标到期后仍可处理未分配学生。</p>
+{% if not batch.is_demo %}<p>正式批次已到达的时间点已锁定，其余时间可调整至未来。</p>{% endif %}
+<p class="warning">任何时间变更都会使该批次尚未确认的补分预览失效。学生刷新页面即可看到新安排。</p>
+<form method="post">{% csrf_token %}{{ form.version }}{{ form.version.errors }}{{ form.non_field_errors }}
+<div class="cards">
+{% for field in form.visible_fields %}{% if field.name != "reason" %}
+<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+{% endif %}{% endfor %}
+</div>
+<label>调整原因 {{ form.reason }}</label>{{ form.reason.errors }}
+<div class="actions end"><a class="button" href="{% url 'staff' 'batches' %}?batch={{ batch.pk }}">取消</a>
+<button class="primary">保存时间</button></div>
+</form></section>
+{% endblock %}

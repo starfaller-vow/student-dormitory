@@ -1,0 +1,2 @@
+{% csrf_token %}<input type="hidden" name="id" value="{{ id }}"><input type="hidden" name="section" value="{{ section }}">
+{% if batch %}<input type="hidden" name="batch" value="{{ batch.pk }}">{% endif %}{% if run %}<input type="hidden" name="run" value="{{ run.pk }}">{% endif %}

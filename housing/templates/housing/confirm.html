@@ -1,0 +1,8 @@
+{% extends 'housing/base.html' %}
+{% block content %}<section class="card confirmation"><h1>{% if previous %}确认改选{% else %}确认选床{% endif %}</h1><dl>
+{% if previous %}<dt>原预选</dt><dd>{{ previous.bed }}</dd>{% endif %}<dt>目标床</dt><dd><strong>{{ bed }}</strong></dd>
+<dt>自选截止</dt><dd>{{ part.batch.select_until|date:"m 月 d 日 H:i" }}</dd></dl>
+{% if previous %}<p>改选成功后释放原床。若目标失效，原预选继续有效。</p>{% endif %}
+<form class="actions" method="post">{% csrf_token %}<input type="hidden" name="expected" value="{{ previous.pk|default:'' }}">
+<a class="button" href="{% url 'choose' part.pk %}">取消</a><button class="primary">确认{% if previous %}改选{% else %}选床{% endif %}</button></form></section>
+{% endblock %}

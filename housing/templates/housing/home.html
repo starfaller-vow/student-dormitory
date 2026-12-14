@@ -1,0 +1,18 @@
+{% extends 'housing/base.html' %}
+{% block content %}<h1>住宿首页</h1>
+{% for item in parts %}<section class="hero"><div><span class="status">{{ item.p.batch.stage }}</span><h2>{{ item.p.batch.name }}</h2>
+<p>{{ item.p.batch.campus }} · {{ item.p.group }} · {{ item.p.get_sex_display }}</p>
+{% if item.phase == 'draft' %}<p>问卷开放 {{ item.p.batch.survey_from|date:"m 月 d 日 H:i" }}</p>{% endif %}
+{% if item.phase == 'survey' or item.phase == 'draft' %}<p>问卷截止并开始选床 {{ item.p.batch.select_from|date:"m 月 d 日 H:i" }}</p>{% endif %}
+{% if item.phase == 'choose' %}<p>自选截至 {{ item.p.batch.select_until|date:"m 月 d 日 H:i" }}</p>{% endif %}
+{% if item.emergency and not item.formal %}<p class="warning">原寝室停用，宿管正在重新安排。<a href="#emergency">查看应急进度</a></p>
+{% elif item.formal %}<p>本批安排 <strong>{{ item.formal.bed }}</strong> · {{ item.formal.status }}</p>
+{% elif item.phase == 'allocation' %}<p>等待宿管批量补分。</p>{% endif %}
+</div><div class="actions">{% if item.phase == 'survey' %}<a class="button primary" href="{% url 'survey' item.p.pk %}">填写或更新问卷</a>
+{% elif item.phase == 'choose' and not item.emergency %}<a class="button primary" href="{% url 'choose' item.p.pk %}">查看可选寝室</a>{% endif %}</div></section>
+{% empty %}<div class="card">当前没有已发布的分配批次。</div>{% endfor %}
+<section id="arrangements" class="card"><h2>我的住宿安排</h2><div class="scroll"><table><thead><tr><th>宿舍床位</th><th>分配方式</th><th>状态</th><th>确认时间</th><th>结束原因</th></tr></thead><tbody>
+{% for a in assignments %}<tr><td>{{ a.bed }}</td><td>{{ a.get_mode_display }}</td><td><span class="status">{{ a.status }}</span></td><td>{{ a.confirmed_at|date:"m-d H:i" }}</td><td>{{ a.end_reason|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5">当前无床位安排。</td></tr>{% endfor %}</tbody></table></div></section>
+{% if cases %}<section class="card" id="emergency"><h2>应急安置</h2>{% for item in cases %}<p>{{ item.original.bed }} · {{ item.status }} · {{ item.reason }}{% if item.temporary_destination %} · {{ item.temporary_destination }}{% endif %}</p>{% endfor %}</section>{% endif %}
+{% endblock %}

@@ -1,0 +1,1 @@
+<section class="card"><h2>选择批次</h2><div class="actions">{% for b in batches %}<a class="button{% if batch.pk == b.pk %} primary{% endif %}" href="{% url 'staff' section %}?batch={{ b.pk }}">{{ b.name }} · {{ b.stage }}</a>{% empty %}<span>暂无批次。</span>{% endfor %}</div></section>

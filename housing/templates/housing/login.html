@@ -1,0 +1,8 @@
+{% extends 'housing/base.html' %}
+{% block title %}登录 · 学生住宿管理{% endblock %}
+{% block content %}<section class="card login"><h1>登录校园住宿系统</h1><p class="muted">使用宿管提供的学生或管理员账号。</p>
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<label for="{{ form.username.id_for_label }}">账号</label>{{ form.username }}
+<label for="{{ form.password.id_for_label }}">密码</label>{{ form.password }}
+<input type="hidden" name="next" value="{{ next }}"><button class="primary">登录</button>
+</form></section>{% endblock %}
