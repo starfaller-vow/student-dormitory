@@ -129,7 +129,8 @@ def choose(request, pk):
     rows = []
     if allowed:
         answers = s.answer_bands(part.batch)
-        grants = part.batch.grants.select_related("room__building").filter(quotas__group=part.group).distinct()
+        grants = (part.batch.grants.select_related("room__building").prefetch_related("quotas")
+                  .filter(quotas__group=part.group).distinct())
         for grant in grants:
             floor = request.GET.get("floor", "").strip()
             keyword = request.GET.get("q", "").strip()
@@ -141,7 +142,7 @@ def choose(request, pk):
             rows.append({"room": grant.room, "beds": beds, "remaining": remaining,
                          "score": score, "covered": covered, "free": s.pool(grant).count(),
                          "summary": room_summary(answers, part.pk, roommates) if beds else "", "filled": sum(str(p) in answers for p in roommates),
-                         "residents": len(roommates), "paused": grant.paused})
+                         "residents": len(roommates), "paused": grant.paused, "mixed": grant.quotas.count() > 1})
     recommended = sorted((r for r in rows if r["score"] is not None),
                          key=lambda row: (-row["score"], -row["covered"], str(row["room"])))[:3]
     return render(request, "housing/choose.html", {"part": part, "previous": previous, "allowed": allowed,
@@ -165,7 +166,7 @@ def room(request, pk, room_id):
     for answer in answers:
         rows.setdefault(answer.submission.participant_id, []).append((answer.question.prompt, answer.option.text))
     return render(request, "housing/room.html", {"part": part, "grant": grant, "beds": beds, "remaining": remaining,
-                                                 "answers": list(rows.values())})
+                                                 "answers": list(rows.values()), "mixed": grant.quotas.count() > 1})
 
 
 @student_view
@@ -309,9 +310,10 @@ def staff(request, section):
             if run:
                 ctx["items"] = run.items.select_related("participant__student", "original_bed__room__building",
                                                         "bed__room__building", "final")
-                if request.GET.get("replay") and run.rule == "2026.1":
+                if request.GET.get("replay") and run.rule in (s.LEGACY_ALLOCATION_RULE, s.ALLOCATION_RULE):
                     expected = {item.participant_id: (item.original_bed_id, item.score) for item in ctx["items"]}
-                    ctx["replay"] = "复算与最初方案一致。" if s.calculate(run.snapshot, run.seed) == expected else "复算结果不一致。"
+                    actual = s.calculate(run.snapshot, run.seed, rule=run.rule)
+                    ctx["replay"] = "复算与最初方案一致。" if actual == expected else "复算结果不一致。"
     elif section in {"checkin", "history"}:
         items = (s.active() if section == "checkin" else m.Assignment.objects.all()).select_related(
             "student", "bed__room__building", "confirmed_by", "participant__batch", "move__participant__batch"

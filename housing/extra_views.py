@@ -169,5 +169,7 @@ def bulk_rooms(request, pk):
             error = "房源或名单刚被其他操作更新，请重新生成预览。"
     return render(request, "housing/bulk_rooms.html", {
         "section": "batches", "batch": batch, "form": form, "plan": plan, "shortages": shortages,
+        "mixed_count": sum(len(row["quotas"]) > 1 for row in plan),
+        "seat_count": sum(row["count"] for row in plan), "spare_count": sum(row["spare"] for row in plan),
         "confirmation": confirmation, "error": error, "previewed": request.method == "POST" and form.is_valid(),
     })

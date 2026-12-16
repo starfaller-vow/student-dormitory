@@ -1,7 +1,7 @@
 import csv
 import io
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -218,21 +218,53 @@ def plan_rooms(batch, building_id=None, floor_from=None, floor_to=None):
             free[room.sex].append((room, capacity))
     classes = m.ClassGroup.objects.in_bulk(group for group, _ in demand)
     plan = []
-    shortages = []
+    tails = defaultdict(dict)
     for (group, sex), needed in sorted(demand.items(), key=lambda item: (-item[1], item[0])):
-        while needed > 0 and free[sex]:
-            # Prefer the smallest room that fits the remainder, otherwise use the largest.
+        while needed > 0:
+            fitting = (index for index, (_, capacity) in enumerate(free[sex]) if capacity <= needed)
+            index = max(fitting, key=lambda i: free[sex][i][1], default=None)
+            if index is None:
+                tails[classes[group].department_id, sex][group] = needed
+                break
+            room, capacity = free[sex].pop(index)
+            plan.append(_planned_room(room, {group: capacity}, classes))
+            needed -= capacity
+
+    shortages = []
+    for (_, sex), remaining in sorted(tails.items(), key=lambda item: (-sum(item[1].values()), item[0])):
+        while remaining and free[sex]:
+            needed = sum(remaining.values())
             index = min(range(len(free[sex])), key=lambda i: (
                 free[sex][i][1] < needed,
-                free[sex][i][1] if free[sex][i][1] >= needed else -free[sex][i][1]))
+                free[sex][i][1] if free[sex][i][1] >= needed else -free[sex][i][1],
+            ))
             room, capacity = free[sex].pop(index)
-            plan.append({"room": room.pk, "label": str(room), "group": group,
-                         "class": str(classes[group]), "sex": room.get_sex_display(), "count": capacity,
-                         "spare": max(capacity - needed, 0)})
-            needed -= capacity
-        if needed > 0:
-            shortages.append(f"{classes[group]}（{m.Sex(sex).label}）还缺 {needed} 个名额")
+            unused = capacity
+            counts = {}
+            for group, count in list(remaining.items()):
+                seats = min(count, unused)
+                counts[group] = seats
+                if seats == count:
+                    del remaining[group]
+                else:
+                    remaining[group] -= seats
+                unused -= seats
+                if not unused:
+                    break
+            # All enabled beds must be covered by the room's quotas.
+            counts[next(reversed(counts))] += unused
+            plan.append(_planned_room(room, counts, classes, spare=unused))
+        shortages.extend(f"{classes[group]}（{m.Sex(sex).label}）还缺 {count} 个名额"
+                         for group, count in remaining.items())
     return plan, shortages
+
+
+def _planned_room(room, counts, classes, spare=0):
+    return {
+        "room": room.pk, "label": str(room), "sex": room.get_sex_display(),
+        "count": sum(counts.values()), "spare": spare,
+        "quotas": [{"group": group, "class": str(classes[group]), "count": count} for group, count in counts.items()],
+    }
 
 
 def apply_room_plan(batch, filters, expected, reason, actor):
@@ -243,6 +275,7 @@ def apply_room_plan(batch, filters, expected, reason, actor):
         s.require(plan and plan == expected, "名单或房源已变化，请重新生成预览。")
         rooms = m.Room.objects.in_bulk(row["room"] for row in plan)
         for row in plan:
-            s.set_grant(batch, rooms[row["room"]], {row["group"]: row["count"]}, reason, actor)
+            counts = {quota["group"]: quota["count"] for quota in row["quotas"]}
+            s.set_grant(batch, rooms[row["room"]], counts, reason, actor)
         s.log(actor, "批量划拨房源", f"{batch}：{len(plan)} 间，{sum(row['count'] for row in plan)} 个名额")
         return len(plan)

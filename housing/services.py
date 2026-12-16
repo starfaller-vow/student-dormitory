@@ -345,6 +345,10 @@ def allocation_grants(batch):
     )
 
 
+LEGACY_ALLOCATION_RULE = "2026.1"
+ALLOCATION_RULE = "2026.2"
+
+
 def frozen_input(batch):
     candidates = waiting(batch)
     room_data = {}
@@ -357,53 +361,76 @@ def frozen_input(batch):
             "limits": {str(q.group_id): q.count - taken(grant, q.group_id) for q in grant.quotas.all()},
         }
     return {"students": {str(p.pk): [str(p.group_id), p.sex] for p in candidates},
-            "answers": answer_bands(batch), "rooms": room_data}
+            "answers": answer_bands(batch), "rooms": room_data, "rule": ALLOCATION_RULE}
 
 
-def calculate(snapshot, seed):
+def _allocation_match(answers, student, room, students, pending):
+    score, coverage = average_score(answers, student, room["residents"])
+    peer = None
+    if not room["residents"] and len(room["beds"]) >= 2:
+        group, sex = students[student]
+        possible = []
+        for other in pending:
+            g, sx = students[other]
+            if sx == sex and room["limits"].get(g, 0) > (g == group):
+                relevance = similarity(answers.get(student, {}), answers.get(other, {}))
+                if relevance is not None:
+                    possible.append((relevance, other))
+        if possible:
+            score, peer = max(possible, key=lambda pair: pair[0])
+            coverage = 1
+    return score if score is not None else -1, coverage, peer
+
+
+def calculate(snapshot, seed, *, rule=None):
+    rule = rule or snapshot.get("rule", LEGACY_ALLOCATION_RULE)
     randomizer = random.Random(seed)
-    pending = sorted(snapshot["students"], key=int)
+    students = snapshot["students"]
+    pending = sorted(students, key=int)
     randomizer.shuffle(pending)
     rooms = {key: {"beds": list(value["beds"]), "limits": dict(value["limits"]),
                    "residents": list(value["residents"]), "sex": value["sex"]}
              for key, value in snapshot["rooms"].items()}
+    ordered = sorted(rooms, key=int)
+    if rule == ALLOCATION_RULE:
+        room_passes = (
+            [key for key in ordered if len(rooms[key]["limits"]) == 1],
+            [key for key in ordered if len(rooms[key]["limits"]) > 1],
+        )
+    else:
+        room_passes = (ordered,)
+
     result = {}
-    while pending:
-        student = pending.pop(0)
-        group, sex = snapshot["students"][student]
-        eligible = [key for key in sorted(rooms, key=int)
-                    if rooms[key]["beds"] and rooms[key]["sex"] == sex and rooms[key]["limits"].get(group, 0) > 0]
-        if not eligible:
-            result[int(student)] = (None, None)
-            continue
-        randomizer.shuffle(eligible)
-        ranked = []
-        for key in eligible:
+    for room_keys in room_passes:
+        deferred = []
+        while pending:
+            student = pending.pop(0)
+            group, sex = students[student]
+            eligible = [key for key in room_keys if rooms[key]["beds"] and rooms[key]["sex"] == sex
+                        and rooms[key]["limits"].get(group, 0) > 0]
+            if not eligible:
+                deferred.append(student)
+                continue
+            randomizer.shuffle(eligible)
+            options = []
+            for key in eligible:
+                room = rooms[key]
+                score, coverage, peer = _allocation_match(snapshot["answers"], student, room, students, pending)
+                # Equal scores favor filling rooms already in use. The shuffled order breaks remaining ties.
+                priority = (score, len(room["residents"]), coverage) if rule == ALLOCATION_RULE else (score, coverage)
+                options.append((priority, key, peer))
+            priority, key, peer = max(options, key=lambda option: option[0])
             room = rooms[key]
-            score, coverage = average_score(snapshot["answers"], student, room["residents"])
-            peer = None
-            if not room["residents"] and len(room["beds"]) >= 2:
-                possible = []
-                for other in pending:
-                    g, sx = snapshot["students"][other]
-                    if sx == sex and room["limits"].get(g, 0) > (g == group):
-                        relevance = similarity(snapshot["answers"].get(student, {}), snapshot["answers"].get(other, {}))
-                        if relevance is not None:
-                            possible.append((relevance, other))
-                if possible:
-                    score, peer = max(possible, key=lambda pair: pair[0])
-                    coverage = 1
-            ranked.append((score if score is not None else -1, coverage, key, peer))
-        score, _, key, peer = max(ranked, key=lambda row: row[:2])
-        room = rooms[key]
-        for person in (student, peer) if peer else (student,):
-            assigned_group, _ = snapshot["students"][person]
-            bed = room["beds"].pop(randomizer.randrange(len(room["beds"])))
-            room["residents"].append(person)
-            room["limits"][assigned_group] -= 1
-            result[int(person)] = (bed, score if score >= 0 else None)
-        if peer:
-            pending.remove(peer)
+            for person in (student, peer) if peer else (student,):
+                assigned_group, _ = students[person]
+                bed = room["beds"].pop(randomizer.randrange(len(room["beds"])))
+                room["residents"].append(person)
+                room["limits"][assigned_group] -= 1
+                result[int(person)] = (bed, priority[0] if priority[0] >= 0 else None)
+            if peer:
+                pending.remove(peer)
+        pending = deferred
+    result.update({int(person): (None, None) for person in pending})
     return result
 
 
@@ -413,7 +440,8 @@ def generate_run(batch, actor):
         require(batch.phase() == "allocation", "自选截止后才能生成补分方案。")
         snapshot = frozen_input(batch)
         require(snapshot["students"], "暂无需要补分的学生。")
-        run = m.Run.objects.create(batch=batch, seed=secrets.randbelow(2**31), snapshot=snapshot, created_by=actor)
+        run = m.Run.objects.create(batch=batch, seed=secrets.randbelow(2**31), rule=ALLOCATION_RULE,
+                                   snapshot=snapshot, created_by=actor)
         m.RunItem.objects.bulk_create([
             m.RunItem(run=run, participant_id=p, bed_id=b, original_bed_id=b, score=s)
             for p, (b, s) in calculate(snapshot, run.seed).items()

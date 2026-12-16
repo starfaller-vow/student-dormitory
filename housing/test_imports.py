@@ -86,6 +86,34 @@ class ImportsTests(TestCase):
         student.account.refresh_from_db()
         self.assertTrue(student.account.check_password("OnlyDorm!4817"))
 
+    def test_room_plan_shares_tail_rooms_only_within_department_and_sex(self):
+        records = [
+            [index + 2, f"{1024000101 + index}", f"同学{index}", sex, department, "2026", group]
+            for index, (sex, department, group) in enumerate([
+                ("男", "同院系", "一班"), ("男", "同院系", "二班"),
+                ("男", "同院系", "三班"), ("男", "同院系", "四班"),
+                ("女", "同院系", "一班"), ("男", "其他院系", "一班"),
+            ])
+        ]
+        i.import_archives(records, self.admin)
+        i.import_roster(self.batch, [row[:2] for row in records], self.admin)
+        for number, sex in enumerate(("M", "M", "F"), 1):
+            room = m.Room.objects.create(building=self.building, number=str(number), floor=1, sex=sex)
+            m.Bed.objects.bulk_create([m.Bed(room=room, number=str(bed)) for bed in range(1, 5)])
+
+        response = self.client.post(self.bulk, {"action": "preview"})
+        self.assertFalse(response.context["shortages"])
+        self.assertEqual(response.context["mixed_count"], 1)
+        self.assertEqual(self.batch.grants.count(), 0)
+        self.assertContains(response, "混寝")
+        self.confirm(self.bulk, response)
+        self.assertEqual(self.batch.grants.count(), 3)
+        mixed = next(grant for grant in self.batch.grants.all() if grant.quotas.count() == 4)
+        self.assertEqual(mixed.room.sex, m.Sex.MALE)
+        self.assertEqual(list(mixed.quotas.values_list("count", flat=True)), [1] * 4)
+        self.assertEqual(set(mixed.quotas.values_list("group__department__name", flat=True)), {"同院系"})
+        s.validate_publish(self.batch)
+
     def test_fullwidth_quota_and_stale_room_plan(self):
         department = m.Department.objects.create(name="测试学院")
         group = m.ClassGroup.objects.create(name="一班", year=2026, department=department)

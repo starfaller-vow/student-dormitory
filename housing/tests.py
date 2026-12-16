@@ -106,6 +106,34 @@ class HousingTests(TestCase):
         self.assertFalse(s.active().filter(participant__batch=self.allocation_batch).exists())
         self.assertTrue(m.Grant.objects.get(batch=self.allocation_batch, room=room).paused)
 
+    def test_same_class_allocation_precedes_mixed_and_legacy_replay_keeps_old_priority(self):
+        snapshot = {
+            "students": {"1": ["10", "M"]},
+            "answers": {"1": {"1": 0, "2": 0}, "8": {"1": 2, "2": 2}, "9": {"1": 0, "2": 0}},
+            "rooms": {
+                "2": {"beds": [2], "sex": "M", "residents": [8], "limits": {"10": 1}},
+                "3": {"beds": [3], "sex": "M", "residents": [9], "limits": {"10": 1, "11": 0}},
+            },
+        }
+        self.assertEqual(s.calculate(snapshot, 4), {1: (3, 1.0)})
+        self.assertEqual(s.calculate(snapshot, 4, rule=s.ALLOCATION_RULE), {1: (2, 0.0)})
+
+        snapshot["students"]["4"] = ["10", "M"]
+        result = s.calculate(snapshot, 4, rule=s.ALLOCATION_RULE)
+        self.assertEqual({bed for bed, _ in result.values()}, {2, 3})
+
+    def test_equal_questionnaire_scores_fill_an_already_used_same_class_room(self):
+        snapshot = {
+            "students": {"1": ["10", "M"]},
+            "answers": {},
+            "rooms": {
+                "2": {"beds": [2], "sex": "M", "residents": [], "limits": {"10": 1}},
+                "3": {"beds": [3], "sex": "M", "residents": [9], "limits": {"10": 1}},
+            },
+        }
+        for seed in range(5):
+            self.assertEqual(s.calculate(snapshot, seed, rule=s.ALLOCATION_RULE), {1: (3, None)})
+
     def test_allocation_worklist_only_opens_after_bed_selection(self):
         self.client.force_login(self.admin)
         url = reverse("staff", args=["allocation"])

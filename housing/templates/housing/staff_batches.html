@@ -37,7 +37,7 @@
 <script defer src="{% static 'housing/class_lookup.js' %}"></script>
 <details><summary>查看班级编号</summary><ul>{% for g in groups %}<li>{{ g.pk }} · {{ g.department }} · {{ g.name }}</li>{% endfor %}</ul></details>{% endif %}
 <div class="scroll"><table><thead><tr><th>寝室</th><th>班级名额</th><th>划拨状态</th><th>操作</th></tr></thead><tbody>
-{% for g in grants %}<tr><td>{{ g.room }}</td><td>{% for q in g.quotas.all %}{{ q.group }} {{ q.count }} 个{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+{% for g in grants %}<tr><td>{{ g.room }}{% if g.quotas.all|length > 1 %} <span class="status">混寝</span>{% endif %}</td><td>{% for q in g.quotas.all %}{{ q.group }} {{ q.count }} 个{% if not forloop.last %} · {% endif %}{% endfor %}</td>
 <td>{% if g.released_at %}已释放{% elif g.paused %}暂停，划拨权保留{% elif g.enabled_at %}启用{% else %}草稿{% endif %}</td>
 <td>{% if not g.released_at and not batch.completed_at %}<details><summary>划拨操作</summary>
 <form method="post" action="{% url 'staff_action' 'release' %}">{% include 'housing/hidden.html' with id=g.pk %}<input aria-label="释放原因" name="reason" required placeholder="释放原因"><button>释放划拨</button></form>

@@ -2,12 +2,12 @@
 {% block content %}<h1>自主选床</h1><p class="muted">{{ part.batch.campus }} · {{ part.group }} · 截止 {{ part.batch.select_until|date:"m-d H:i" }}</p>
 {% if previous %}<div class="hero"><strong>我的预选</strong> {{ previous.bed }}</div>{% endif %}
 {% if allowed %}
-{% if recommended %}<h2>推荐寝室</h2><div class="cards">{% for r in recommended %}<section class="card compact"><h3>{{ r.room }}</h3><p>{{ r.covered }} 名室友可比较 · {{ r.beds|length }} 张空床</p>{% if r.summary %}<p>{{ r.summary }}</p>{% endif %}<a href="{% url 'room' part.pk r.room.pk %}">查看详情与床位</a></section>{% endfor %}</div>{% endif %}
+{% if recommended %}<h2>推荐寝室</h2><div class="cards">{% for r in recommended %}<section class="card compact"><h3>{{ r.room }}{% if r.mixed %} <span class="status">混寝</span>{% endif %}</h3><p>{{ r.covered }} 名室友可比较 · {{ r.beds|length }} 张空床</p>{% if r.summary %}<p>{{ r.summary }}</p>{% endif %}<a href="{% url 'room' part.pk r.room.pk %}">查看详情与床位</a></section>{% endfor %}</div>{% endif %}
 <section class="card"><div class="heading"><h2>全部合规寝室</h2><a href="{% url 'choose' part.pk %}">刷新房源</a></div>
 <form method="get" class="actions filters"><label>楼层 <input name="floor" type="number" min="0" value="{{ request.GET.floor }}" placeholder="全部"></label>
 <label>楼栋或房号 <input name="q" value="{{ request.GET.q }}"></label><button>应用筛选</button><a href="{% url 'choose' part.pk %}">清除筛选</a></form>
 <div class="scroll"><table><thead><tr><th>寝室</th><th>问卷信息</th><th>空床／本班名额</th><th>操作</th></tr></thead><tbody>
-{% for r in rooms %}<tr><td><strong>{{ r.room }}</strong></td><td>{% if r.beds %}{{ r.filled }}／{{ r.residents }} 人已答{% if not r.covered %} · 暂无足够对比信息{% endif %}{% else %}—{% endif %}</td><td>{% if r.paused %}—{% else %}{{ r.free }} 张／{{ r.remaining }} 个{% endif %}</td>
+{% for r in rooms %}<tr><td><strong>{{ r.room }}</strong>{% if r.mixed %} <span class="status">混寝</span>{% endif %}</td><td>{% if r.beds %}{{ r.filled }}／{{ r.residents }} 人已答{% if not r.covered %} · 暂无足够对比信息{% endif %}{% else %}—{% endif %}</td><td>{% if r.paused %}—{% else %}{{ r.free }} 张／{{ r.remaining }} 个{% endif %}</td>
 <td>{% if r.beds %}<a href="{% url 'room' part.pk r.room.pk %}">详情与床位</a>{% elif r.paused %}<span class="warning">暂停分配</span>{% else %}暂无你可选的床位{% endif %}</td></tr>
 {% empty %}<tr><td colspan="4">没有符合筛选条件的寝室。</td></tr>{% endfor %}</tbody></table></div></section>
 {% else %}<section class="card">当前不能自主选床。请回 <a href="{% url 'home' %}">住宿首页</a> 查看阶段或应急安排。</section>{% endif %}{% endblock %}
