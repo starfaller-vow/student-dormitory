@@ -1,4 +1,6 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.core.validators import RegexValidator
 from . import models as m
 from . import services as s
 
@@ -49,4 +51,38 @@ class ScheduleForm(forms.ModelForm):
             old = getattr(self.instance, name)
             if data.get(name) == old.replace(microsecond=0):
                 data[name] = old
+        return data
+
+
+class StudentArchiveForm(forms.ModelForm):
+    class Meta:
+        model = m.Student
+        fields = ("number", "name", "sex", "group")
+        labels = {"group": "班级"}
+
+    def clean_number(self):
+        number = self.cleaned_data["number"]
+        RegexValidator(r"^[0-9]{10}$", "新学生的学号应为十位数字。")(number)
+        if not self.instance.pk and get_user_model().objects.filter(username=number).exists():
+            raise forms.ValidationError("这个学号已经被一个登录账号使用。")
+        return number
+
+
+class RoomPlanForm(forms.Form):
+    building = forms.ModelChoiceField(label="楼栋", queryset=m.Building.objects.none(), required=False,
+                                      empty_label="目标校区内全部楼栋")
+    floor_from = forms.IntegerField(label="起始楼层", required=False, min_value=0, max_value=32767)
+    floor_to = forms.IntegerField(label="结束楼层", required=False, min_value=0, max_value=32767)
+    reason = forms.CharField(label="划拨原因", max_length=250, required=False)
+
+    def __init__(self, *, batch, **kwargs):
+        super().__init__(**kwargs)
+        self.fields["building"].queryset = m.Building.objects.filter(campus_id=batch.campus_id).order_by("name", "pk")
+        self.fields["reason"].required = bool(batch.published_at)
+
+    def clean(self):
+        data = super().clean()
+        start, stop = data.get("floor_from"), data.get("floor_to")
+        if start is not None and stop is not None and start > stop:
+            raise forms.ValidationError("起始楼层不能晚于结束楼层。")
         return data

@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -9,6 +10,7 @@ from django.utils import timezone
 
 from . import models as m
 from . import services as s
+from .management.commands.seed_demo import DEFAULT_DEMO_PASSWORD
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -21,7 +23,7 @@ class HousingTests(TestCase):
         self.admin = get_user_model().objects.get(username="demo_admin")
         self.choose_batch = m.Batch.objects.get(name="新生自选演示")
         self.allocation_batch = m.Batch.objects.get(name="换校区补分演示")
-        self.student1 = self.part("student11")
+        self.student1 = self.part("1024001001")
 
     def part(self, username):
         return m.Participant.objects.get(student__account__username=username)
@@ -33,7 +35,7 @@ class HousingTests(TestCase):
         return s.select_bed(part, bed, None, part.student.account)
 
     def test_accounts_and_staff_pages(self):
-        self.assertTrue(self.client.login(username="demo_admin", password="DormDemo2026!"))
+        self.assertTrue(self.client.login(username="demo_admin", password=os.environ.get("DORM_DEMO_PASSWORD", DEFAULT_DEMO_PASSWORD)))
         for page in ["desk", "batches", "allocation", "checkin", "moves", "repairs", "history"]:
             response = self.client.get(reverse("staff", args=[page]), {"batch": self.choose_batch.pk})
             self.assertEqual(response.status_code, 200, page)
@@ -44,7 +46,7 @@ class HousingTests(TestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_optional_questionnaire_and_staff_cutoff(self):
-        part = self.part("student21")
+        part = self.part("1024002001")
         q = part.batch.survey.questions.first()
         selected = {q.pk: q.options.first().pk}
         s.save_answers(part, selected, part.student.account)
@@ -58,13 +60,13 @@ class HousingTests(TestCase):
 
     def test_student_sees_only_own_participation(self):
         self.client.force_login(self.student1.student.account)
-        other = self.part("student12")
+        other = self.part("1024001002")
         response = self.client.get(reverse("survey", args=[other.pk]))
         self.assertEqual(response.status_code, 404)
 
     def test_change_fails_without_ending_old(self):
         original = self.book(self.student1)
-        other = self.book(self.part("student12"))
+        other = self.book(self.part("1024001002"))
         with self.assertRaises(s.RuleError):
             s.select_bed(self.student1, other.bed, original.pk, self.student1.student.account)
         original.refresh_from_db()
@@ -74,19 +76,19 @@ class HousingTests(TestCase):
     def test_class_quota_and_detail_permissions(self):
         room = self.choose_batch.grants.order_by("-id").first().room
         beds = list(room.beds.all())
-        for idx, name in enumerate(["student11", "student12", "student14"]):
+        for idx, name in enumerate(["1024001001", "1024001002", "1024001004"]):
             self.book(self.part(name), beds[idx])
-        blocked = self.part("student15")
+        blocked = self.part("1024001005")
         with self.assertRaises(s.RuleError):
             self.book(blocked, beds[3])
         self.client.force_login(blocked.student.account)
         self.assertRedirects(self.client.get(reverse("room", args=[blocked.pk, room.pk])),
                              reverse("choose", args=[blocked.pk]))
-        self.assertEqual(self.book(self.part("student16"), beds[3]).bed, beds[3])
+        self.assertEqual(self.book(self.part("1024001006"), beds[3]).bed, beds[3])
 
     def test_unique_active_bed(self):
         old = self.book(self.student1)
-        other = self.part("student12")
+        other = self.part("1024001002")
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 m.Assignment.objects.create(student=other.student, bed=old.bed, participant=other,
@@ -103,6 +105,65 @@ class HousingTests(TestCase):
         self.assertTrue(issues)
         self.assertFalse(s.active().filter(participant__batch=self.allocation_batch).exists())
         self.assertTrue(m.Grant.objects.get(batch=self.allocation_batch, room=room).paused)
+
+    def test_allocation_worklist_only_opens_after_bed_selection(self):
+        self.client.force_login(self.admin)
+        url = reverse("staff", args=["allocation"])
+        survey_batch = m.Batch.objects.get(name="新生问卷演示")
+        for batch, stage in ((survey_batch, "问卷开放"), (self.choose_batch, "自主选床")):
+            with self.subTest(stage=stage):
+                response = self.client.get(url, {"batch": batch.pk})
+                deadline = timezone.localtime(batch.select_until).strftime("%m-%d %H:%M")
+                self.assertContains(response, stage)
+                self.assertContains(response, f"自主选床截止 {deadline}")
+                for label in ("待补分", "待安排名单", "空床", "生成预览"):
+                    self.assertNotContains(response, label)
+
+        response = self.client.get(url, {"batch": self.allocation_batch.pk})
+        self.assertContains(response, "待补分<strong>6</strong>", html=True)
+        self.assertContains(response, "待安排名单")
+        self.assertContains(response, "生成预览")
+
+        run = s.generate_run(self.allocation_batch, self.admin)
+        s.confirm_run(run, self.admin)
+        s.finish_batch(self.allocation_batch, self.admin)
+        response = self.client.get(url, {"run": run.pk})
+        self.assertContains(response, "补分方案预览")
+        self.assertContains(response, "已确认")
+        self.assertNotContains(response, "生成预览")
+        self.assertNotContains(response, "待安排名单")
+
+    def test_adjustment_only_lists_current_allocation_beds(self):
+        batch = self.allocation_batch
+        old_grant = batch.grants.get(room__number="401")
+        other_grant = batch.grants.get(room__number="402")
+        run = s.generate_run(batch, self.admin)
+        stale = run.items.filter(bed__room=old_grant.room).first()
+        self.assertIsNotNone(stale)
+        spare = m.Room.objects.get(number="501")
+        s.set_grant(batch, spare, {stale.participant.group_id: 4}, "测试换房源", self.admin)
+        s.change_grant_state(old_grant, "release", "测试换房源", self.admin)
+
+        self.client.force_login(self.admin)
+        url = reverse("staff", args=["allocation"])
+        response = self.client.get(url, {"run": run.pk})
+        self.assertEqual({bed.room_id for bed in response.context["beds"]}, {other_grant.room_id, spare.pk})
+        self.assertContains(response, "当前床位已不可选，请重新选择")
+        self.assertContains(response, str(stale.original_bed))
+
+        action = reverse("staff_action", args=["adjust"])
+        data = {"id": stale.pk, "section": "allocation", "run": run.pk, "reason": "测试改床"}
+        with self.subTest("missing selection preserves previous plan"):
+            self.assertContains(self.client.post(action, data, follow=True), "请选择新的床位或留待安排")
+        with self.subTest("released room is rejected on submit"):
+            self.assertContains(self.client.post(action, {**data, "bed": stale.bed_id}, follow=True),
+                                "该床位目前不合规")
+        stale.refresh_from_db()
+        self.assertEqual(stale.bed_id, stale.original_bed_id)
+        target = spare.beds.first()
+        self.client.post(action, {**data, "bed": target.pk})
+        stale.refresh_from_db()
+        self.assertEqual(stale.bed_id, target.pk)
 
     def test_run_success_and_finish(self):
         run = s.generate_run(self.allocation_batch, self.admin)
@@ -188,4 +249,3 @@ class HousingTests(TestCase):
         self.assertIsNotNone(pending.ended_at)
         self.assertIsNotNone(self.student1.withdrawn_at)
         self.assertFalse(s.active().filter(student=self.student1.student).exists())
-

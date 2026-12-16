@@ -16,7 +16,7 @@ class ScheduleTests(TestCase):
     def setUpTestData(cls):
         call_command("seed_demo", verbosity=0)
         cls.admin = get_user_model().objects.get(username="demo_admin")
-        cls.student = m.Participant.objects.get(student__account__username="student21")
+        cls.student = m.Participant.objects.get(student__account__username="1024002001")
         cls.batch = cls.student.batch
 
     def setUp(self):

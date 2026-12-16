@@ -1,0 +1,22 @@
+{% extends 'housing/base.html' %}
+{% block content %}
+<a href="{% url 'staff' 'batches' %}?batch={{ batch.pk }}#grants">返回房源与名额</a>
+<h1>批量划拨房源</h1>
+<p>{{ batch.name }}</p>
+<section class="card">
+<p>按班级和适住性别补齐名额。每间新增寝室只用于一个班，现有划拨保持原样。楼栋和楼层可以留空。</p>
+{% if error %}<p class="message error">{{ error }}</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<div class="cards">{% for field in form %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+<div class="actions">
+<button class="primary" name="action" value="preview">生成房源预览</button>
+{% if confirmation %}<input type="hidden" name="token" value="{{ confirmation }}">
+<button class="primary" name="action" value="confirm">确认批量划拨</button>{% endif %}
+</div></form></section>
+{% if previewed and not error %}<section class="card"><h2>房源预览</h2>
+{% for shortage in shortages %}<p class="warning">{{ shortage }}</p>{% endfor %}
+{% if plan %}<div class="scroll"><table><thead><tr><th>寝室</th><th>适住性别</th><th>班级</th><th>划拨名额</th><th>超过当前需求的名额</th></tr></thead>
+<tbody>{% for row in plan %}<tr><td>{{ row.label }}</td><td>{{ row.sex }}</td><td>{{ row.class }}</td><td>{{ row.count }}</td><td>{{ row.spare }}</td></tr>{% endfor %}</tbody></table></div>
+{% elif not shortages %}<p>已有划拨已覆盖当前名单，无需补充房源。</p>{% endif %}
+</section>{% endif %}
+{% endblock %}

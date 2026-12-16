@@ -1,0 +1,13 @@
+{% extends 'housing/base.html' %}
+{% block content %}
+<h1>个人信息</h1>
+<section class="card"><div class="cards">
+<div><strong>姓名</strong><br>{{ student.name }}</div>
+<div><strong>学号</strong><br>{{ student.number }}</div>
+<div><strong>登录账号</strong><br>{{ user.username }}</div>
+<div><strong>院系与班级</strong><br>{{ student.group.department }}　{{ student.group.name }}</div>
+<div><strong>适住性别</strong><br>{{ student.get_sex_display }}</div>
+</div></section>
+<section class="card confirmation"><h2>修改密码</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">保存新密码</button></form></section>
+{% endblock %}

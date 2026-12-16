@@ -1,0 +1,54 @@
+{% extends 'housing/base.html' %}
+{% block content %}
+<a href="{{ back }}">返回寝室</a>
+<h1>批量导入房源</h1>
+<section class="card">
+  <p>每行填写一间寝室。第一行填写「校区、楼栋、楼层、房号、适住性别、床位数」。校区须已建档，适住性别填男或女。</p>
+  <p class="muted">支持 .xlsx 和 UTF-8 CSV。Excel 读取第一张表。每次最多 2000 行、20000 张床，文件不超过 2 MB。</p>
+  <p><a href="{% url 'admin:housing_room_import_template' %}">下载 CSV 模板</a></p>
+  {% for error in errors %}<p class="message error">{{ error }}</p>{% endfor %}
+  <form method="post" enctype="multipart/form-data" class="actions">
+    {% csrf_token %}
+    <label>选择文件 <input type="file" name="file" accept=".csv,.xlsx" required></label>
+    <button class="primary" name="action" value="preview">预览导入</button>
+  </form>
+</section>
+{% if previewed %}
+<section class="card">
+  <h2>导入预览</h2>
+  <p>新增 {{ totals.buildings }} 栋楼、{{ totals.rooms }} 间寝室、{{ totals.beds }} 张床位。相同资料跳过 {{ totals.unchanged }} 间。</p>
+  {% if total_rows > 20 %}<p class="muted">下表显示前 20 间寝室。</p>{% endif %}
+  {% if rows %}
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th>行号</th><th>校区</th><th>楼栋</th><th>楼层</th><th>房号</th>
+        <th>适住性别</th><th>床位数</th><th>预计操作</th>
+      </tr></thead>
+      <tbody>
+      {% for change in rows %}
+      <tr>
+        <td>{{ change.row.line }}</td><td>{{ change.row.campus }}</td><td>{{ change.row.building }}</td>
+        <td>{{ change.row.floor }}</td><td>{{ change.row.number }}</td><td>{{ change.row.sex }}</td>
+        <td>{{ change.row.bed_count }}</td>
+    {% if change.new_beds %}
+      <td>{{ change.action }}，新增 {{ change.bed_count }} 床（{{ change.new_beds|slice:":12"|join:"、" }}{% if change.bed_count > 12 %}等{% endif %}）</td>
+    {% else %}
+      <td>{{ change.action }}</td>
+    {% endif %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if confirmation %}
+  <form method="post" class="actions end">
+    {% csrf_token %}
+    <input type="hidden" name="token" value="{{ confirmation }}">
+    <button class="primary" name="action" value="confirm">确认导入</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

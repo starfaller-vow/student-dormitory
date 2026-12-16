@@ -338,12 +338,17 @@ def waiting(batch):
             and not active().filter(student_id=p.student_id, moved_in_at__isnull=True).exists()]
 
 
+def allocation_grants(batch):
+    closed_rooms = m.Closure.objects.filter(ended_at__isnull=True).values("room_id")
+    return batch.grants.filter(enabled_at__isnull=False, released_at__isnull=True, paused=False).exclude(
+        room_id__in=closed_rooms
+    )
+
+
 def frozen_input(batch):
     candidates = waiting(batch)
     room_data = {}
-    for grant in batch.grants.filter(enabled_at__isnull=False, released_at__isnull=True, paused=False).select_related("room"):
-        if stop_open(grant.room):
-            continue
+    for grant in allocation_grants(batch).select_related("room"):
         beds = list(pool(grant).order_by("pk").values_list("pk", flat=True))
         if not beds:
             continue

@@ -1,3 +1,4 @@
+{% load static %}
 {% include 'housing/batch_links.html' %}
 {% if editing %}<section class="card"><h2>{% if batch %}编辑草稿{% else %}新建批次{% endif %}</h2><form method="post">{% csrf_token %}{{ form.as_p }}
 <button class="primary">保存草稿</button></form></section>
@@ -18,17 +19,23 @@
 {% if batch.phase == 'allocation' %}<form method="post" action="{% url 'staff_action' 'finish' %}">{% include 'housing/hidden.html' with id=batch.pk %}<button class="primary">确认批次完成</button></form>{% endif %}{% endif %}</div></section>
 <section class="card" id="roster"><h2>批次名单</h2>
 {% if not batch.published_at %}<form class="actions" method="post" action="{% url 'staff_action' 'students' %}">{% include 'housing/hidden.html' with id=batch.pk %}
-<label>学生学号（空格或逗号隔开） <input name="numbers" required></label><button>添加到名单</button></form>{% endif %}
+<label>学生学号（空格或逗号隔开） <input name="numbers" required></label><button>添加到名单</button><a class="button" href="{% url 'roster_import' batch.pk %}">导入批次名单</a></form>{% endif %}
 <div class="scroll"><table><thead><tr><th>学生</th><th>资格</th><th>分配进度</th><th>操作</th></tr></thead><tbody>
 {% for line in people %}<tr><td>{{ line.record.student }}</td><td>{% if line.record.withdrawn_at %}已撤销：{{ line.record.withdraw_reason }}{% else %}有效{% endif %}</td><td>{% if line.formal %}{{ line.formal.bed }}{% elif line.emergency %}应急处理中{% else %}待分配{% endif %}</td><td>{% if not line.record.withdrawn_at and not batch.completed_at %}
 <details><summary>撤销资格</summary><form method="post" action="{% url 'staff_action' 'withdraw' %}">{% include 'housing/hidden.html' with id=line.record.pk %}<input name="reason" required placeholder="核实后的原因" aria-label="撤销原因"><button>确认撤销</button></form></details>{% endif %}</td></tr>{% empty %}<tr><td colspan="4">暂无参与者。</td></tr>{% endfor %}
 </tbody></table></div></section>
 <section class="card" id="grants"><h2>划拨房源与班级名额</h2>
-{% if not batch.completed_at %}<form method="post" action="{% url 'staff_action' 'grant' %}" class="form-grid">{% include 'housing/hidden.html' with id=batch.pk %}
+{% if not batch.completed_at %}<div class="actions"><a class="button primary" href="{% url 'bulk_rooms' batch.pk %}">批量划拨房源</a></div>
+<form method="post" action="{% url 'staff_action' 'grant' %}" class="form-grid">{% include 'housing/hidden.html' with id=batch.pk %}
 <label>寝室<select name="room" required>{% for x in rooms %}<option value="{{ x.pk }}">{{ x }}</option>{% endfor %}</select></label>
-<label>班级编号:名额 <input name="counts" required placeholder="如 1:3 2:1"></label>
+<label>班级编号与名额 <input id="room-quotas" name="counts" required placeholder="如 1:3 2：1"></label>
+<label>搜索班级后插入编号 <input id="class-lookup" list="room-classes" placeholder="院系、班级或编号">
+<datalist id="room-classes">{% for g in groups %}<option value="{{ g.pk }} · {{ g.department }} {{ g.name }}">{{ g.year }} 级</option>{% endfor %}</datalist></label>
+<button id="insert-class" type="button" hidden>插入班级</button>
 <label>变更原因<input name="reason" maxlength="250" {% if batch.published_at %}required{% endif %}></label><button>保存房源与名额</button>
-</form><details><summary>查看班级编号</summary><ul>{% for g in groups %}<li>{{ g.pk }} · {{ g.department }} · {{ g.name }}</li>{% endfor %}</ul></details>{% endif %}
+</form>
+<script defer src="{% static 'housing/class_lookup.js' %}"></script>
+<details><summary>查看班级编号</summary><ul>{% for g in groups %}<li>{{ g.pk }} · {{ g.department }} · {{ g.name }}</li>{% endfor %}</ul></details>{% endif %}
 <div class="scroll"><table><thead><tr><th>寝室</th><th>班级名额</th><th>划拨状态</th><th>操作</th></tr></thead><tbody>
 {% for g in grants %}<tr><td>{{ g.room }}</td><td>{% for q in g.quotas.all %}{{ q.group }} {{ q.count }} 个{% if not forloop.last %} · {% endif %}{% endfor %}</td>
 <td>{% if g.released_at %}已释放{% elif g.paused %}暂停，划拨权保留{% elif g.enabled_at %}启用{% else %}草稿{% endif %}</td>

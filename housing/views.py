@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 from . import models as m
 from . import services as s
 from .forms import BatchForm, ScheduleForm
+from .imports import parse_quotas
 
 
 def student_view(view):
@@ -288,18 +289,29 @@ def staff(request, section):
                 "grants": batch.grants.select_related("room__building").prefetch_related("quotas__group"),
             })
     elif section == "allocation" and batch:
-        ctx["runs"] = m.Run.objects.filter(batch=batch).order_by("-id")
-        ctx["pending"] = s.waiting(batch)
-        ctx["capacity"] = sum(s.pool(grant).count() for grant in batch.grants.filter(
-            enabled_at__isnull=False, released_at__isnull=True, paused=False
-        ).select_related("room") if not s.stop_open(grant.room))
-        if run:
-            ctx["items"] = run.items.select_related("participant__student", "original_bed__room__building",
-                                                    "bed__room__building", "final")
-            ctx["beds"] = m.Bed.objects.filter(room__grant__batch=batch, enabled=True).select_related("room__building")
-            if request.GET.get("replay") and run.rule == "2026.1":
-                expected = {item.participant_id: (item.original_bed_id, item.score) for item in ctx["items"]}
-                ctx["replay"] = "复算与最初方案一致。" if s.calculate(run.snapshot, run.seed) == expected else "复算结果不一致。"
+        allocation_open = batch.phase() == "allocation"
+        show_runs = allocation_open or batch.completed_at is not None
+        ctx.update(allocation_open=allocation_open, show_runs=show_runs)
+        if allocation_open:
+            ctx["pending"] = s.waiting(batch)
+            available_rooms = s.allocation_grants(batch).values("room_id")
+            available_beds = m.Bed.objects.filter(room_id__in=available_rooms, enabled=True).exclude(
+                pk__in=s.active().values("bed_id")
+            )
+            if run:
+                ctx["beds"] = list(available_beds.select_related("room__building"))
+                ctx["available_bed_ids"] = {bed.pk for bed in ctx["beds"]}
+                ctx["capacity"] = len(ctx["beds"])
+            else:
+                ctx["capacity"] = available_beds.count()
+        if show_runs:
+            ctx["runs"] = m.Run.objects.filter(batch=batch).order_by("-id")
+            if run:
+                ctx["items"] = run.items.select_related("participant__student", "original_bed__room__building",
+                                                        "bed__room__building", "final")
+                if request.GET.get("replay") and run.rule == "2026.1":
+                    expected = {item.participant_id: (item.original_bed_id, item.score) for item in ctx["items"]}
+                    ctx["replay"] = "复算与最初方案一致。" if s.calculate(run.snapshot, run.seed) == expected else "复算结果不一致。"
     elif section in {"checkin", "history"}:
         items = (s.active() if section == "checkin" else m.Assignment.objects.all()).select_related(
             "student", "bed__room__building", "confirmed_by", "participant__batch", "move__participant__batch"
@@ -343,12 +355,16 @@ def staff_action(request, action):
         if action == "students":
             return s.add_students(obj(m.Batch), data.get("numbers", "").replace("，", " ").replace(",", " ").split(), actor)
         if action == "grant":
-            pairs = [pair.split(":", 1) for pair in data.get("counts", "").replace("，", " ").replace(",", " ").split()]
-            counts = {int(group): int(number) for group, number in pairs}
+            counts = parse_quotas(data.get("counts", ""))
             return s.set_grant(obj(m.Batch), obj(m.Room, data.get("room")), counts, reason, actor)
         if action == "stop":
             repair = obj(m.Repair, data.get("repair")) if data.get("repair") else None
             return s.stop_room(obj(m.Room), reason, repair, actor)
+        if action == "adjust":
+            target = data.get("bed")
+            s.require(target is not None, "请选择新的床位或留待安排。")
+            bed = obj(m.Bed, target) if target not in ("", "pending") else None
+            return s.adjust(obj(m.RunItem), bed, reason, actor)
         operations = {
             "preflight": lambda: s.validate_publish(obj(m.Batch)),
             "publish": lambda: s.publish(obj(m.Batch), actor),
@@ -358,7 +374,6 @@ def staff_action(request, action):
             "resume": lambda: s.change_grant_state(obj(m.Grant), "resume", reason, actor),
             "generate": lambda: s.generate_run(obj(m.Batch), actor),
             "confirm": lambda: s.confirm_run(obj(m.Run), actor),
-            "adjust": lambda: s.adjust(obj(m.RunItem), obj(m.Bed, data.get("bed")) if data.get("bed") else None, reason, actor),
             "checkin": lambda: s.check_in(obj(m.Assignment), False, actor),
             "handover": lambda: s.check_in(obj(m.Assignment), True, actor),
             "checkout": lambda: s.leave(obj(m.Assignment), reason, False, actor),

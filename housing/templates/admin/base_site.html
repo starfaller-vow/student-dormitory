@@ -1,10 +1,14 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ title }} · 住宿基础资料{% endblock %}
 {% block extrastyle %}{{ block.super }}<style>
-html[data-theme="light"], :root {
+html[data-theme="light"], html[data-theme="dark"], :root {
   --primary:#214acb; --secondary:#214acb; --header-bg:#ffffff; --header-color:#172031;
   --header-branding-color:#172031; --header-link-color:#214acb; --link-fg:#214acb;
   --link-hover-color:#1437a2; --body-bg:#f4f6fb; --body-fg:#172031; --selected-bg:#eaf0ff;
+  --darkened-bg:#edf2fa; --breadcrumbs-bg:#eaf0ff; --breadcrumbs-fg:#172031;
+  --breadcrumbs-link-fg:#214acb; --hairline-color:#dce4f1; --border-color:#bac8df;
+  --body-loud-color:#172031; --body-quiet-color:#526178; --button-bg:#214acb;
+  --button-hover-bg:#1437a2; --default-button-bg:#214acb; --default-button-hover-bg:#1437a2;
 }
 </style>{% endblock %}
 {% block branding %}<div id="site-name"><a href="{% url 'home' %}">学生住宿管理</a> · 基础资料</div>{% endblock %}

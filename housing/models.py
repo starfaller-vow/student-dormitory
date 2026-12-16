@@ -22,9 +22,17 @@ class Named(models.Model):
 class Department(Named):
     name = models.CharField("院系", max_length=80, unique=True)
 
+    class Meta:
+        verbose_name = "院系"
+        verbose_name_plural = "院系"
+
 
 class Campus(Named):
     name = models.CharField("校区", max_length=80, unique=True)
+
+    class Meta:
+        verbose_name = "校区"
+        verbose_name_plural = "校区"
 
 
 class ClassGroup(Named):
@@ -32,6 +40,8 @@ class ClassGroup(Named):
     year = models.PositiveSmallIntegerField()
 
     class Meta:
+        verbose_name = "班级"
+        verbose_name_plural = "班级"
         constraints = [models.UniqueConstraint(fields=["department", "year", "name"], name="uq_class_name")]
 
 
@@ -42,6 +52,10 @@ class Student(models.Model):
     group = models.ForeignKey(ClassGroup, on_delete=models.PROTECT)
     account = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="student")
 
+    class Meta:
+        verbose_name = "学生"
+        verbose_name_plural = "学生"
+
     def __str__(self):
         return f"{self.number} {self.name}"
 
@@ -50,6 +64,8 @@ class Building(Named):
     campus = models.ForeignKey(Campus, on_delete=models.PROTECT)
 
     class Meta:
+        verbose_name = "宿舍楼"
+        verbose_name_plural = "宿舍楼"
         constraints = [models.UniqueConstraint(fields=["campus", "name"], name="uq_building")]
 
     def __str__(self):
@@ -63,6 +79,8 @@ class Room(models.Model):
     sex = models.CharField("适住性别", max_length=1, choices=Sex)
 
     class Meta:
+        verbose_name = "寝室"
+        verbose_name_plural = "寝室"
         constraints = [models.UniqueConstraint(fields=["building", "number"], name="uq_room")]
         ordering = ["building_id", "floor", "number"]
 
@@ -76,6 +94,8 @@ class Bed(models.Model):
     enabled = models.BooleanField("基础可用", default=True)
 
     class Meta:
+        verbose_name = "床位"
+        verbose_name_plural = "床位"
         constraints = [models.UniqueConstraint(fields=["room", "number"], name="uq_bed")]
         ordering = ["room_id", "number"]
 
@@ -84,7 +104,9 @@ class Bed(models.Model):
 
 
 class SurveyVersion(Named):
-    pass
+    class Meta:
+        verbose_name = "问卷版本"
+        verbose_name_plural = "问卷版本"
 
 
 class Question(models.Model):
@@ -93,6 +115,8 @@ class Question(models.Model):
     prompt = models.CharField(max_length=130)
 
     class Meta:
+        verbose_name = "问卷题目"
+        verbose_name_plural = "问卷题目"
         ordering = ["order"]
         constraints = [models.UniqueConstraint(fields=["version", "order"], name="uq_question")]
 
@@ -107,6 +131,8 @@ class Option(models.Model):
     band = models.PositiveSmallIntegerField()
 
     class Meta:
+        verbose_name = "问卷选项"
+        verbose_name_plural = "问卷选项"
         ordering = ["order"]
         constraints = [models.UniqueConstraint(fields=["question", "order"], name="uq_option")]
 

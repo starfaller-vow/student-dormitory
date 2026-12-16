@@ -10,6 +10,14 @@ from housing import models as m
 from housing import services as s
 
 
+DEMO_NAMES = ("林晓晨", "周子涵", "陈思远", "何嘉宁", "赵清禾", "刘宇辰")
+DEFAULT_DEMO_PASSWORD = "123456"
+
+
+def demo_number(batch, student):
+    return f"102400{batch * 1000 + student:04d}"
+
+
 QUESTIONS = [
     ("你通常几点起床？", [("7 点前", 0), ("7–9 点", 1), ("9 点后", 2)]),
     ("你平时会午睡吗？", [("基本每天午睡", 0), ("困了才睡", 1), ("很少午睡", 2)]),
@@ -30,7 +38,7 @@ class Command(BaseCommand):
         if accounts.objects.filter(username="demo_admin").exists():
             self.stdout.write("演示账号已存在，保留当前数据。")
             return
-        password = os.environ.get("DORM_DEMO_PASSWORD", "DormDemo2026!")
+        password = os.environ.get("DORM_DEMO_PASSWORD", DEFAULT_DEMO_PASSWORD)
         admin = accounts.objects.create_superuser("demo_admin", password=password, first_name="演示宿管")
         dep = m.Department.objects.create(name="人工智能学院（演示）")
         group1 = m.ClassGroup.objects.create(name="人工智能 1 班", year=2026, department=dep)
@@ -54,11 +62,11 @@ class Command(BaseCommand):
                 checkin_until=finish + 48 * hour,
             )
             created_parts = []
-            for j, surname in enumerate("林周陈何赵刘", 1):
-                username = f"student{i}{j}"
-                account = accounts.objects.create_user(username, password=password, first_name=f"{surname}同学")
+            for j, student_name in enumerate(DEMO_NAMES, 1):
+                number = demo_number(i, j)
+                account = accounts.objects.create_user(number, password=password, first_name=student_name)
                 group = group1 if i != 1 or j <= 5 else group2
-                student = m.Student.objects.create(number=f"20260{i}{j:02d}", name=f"{surname}同学",
+                student = m.Student.objects.create(number=number, name=student_name,
                                                    group=group, sex="M", account=account)
                 created_parts.append(m.Participant.objects.create(batch=batch, student=student, group=group, sex="M"))
             for j in (1, 2):
@@ -86,4 +94,4 @@ class Command(BaseCommand):
             room = m.Room.objects.create(building=building, number=f"50{j}", floor=5, sex="M")
             for bed in range(1, 5):
                 m.Bed.objects.create(room=room, number=str(bed))
-        self.stdout.write(self.style.SUCCESS("演示数据已创建。账号 demo_admin 或 student11、student21、student31。"))
+        self.stdout.write(self.style.SUCCESS("演示数据已创建。账号 demo_admin 或 1024001001、1024002001、1024003001。"))

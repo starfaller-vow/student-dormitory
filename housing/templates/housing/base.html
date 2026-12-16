@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}学生住宿管理{% endblock %}</title><link rel="stylesheet" href="{% static 'housing/app.css' %}"></head>
 <body><header class="top"><a class="brand" href="{% url 'home' %}"><span class="mark" aria-hidden="true">宿</span>学生住宿管理</a>
-{% if user.is_authenticated %}<div class="identity">{{ user.get_full_name|default:user.username }}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">退出登录</button></form></div>{% endif %}</header>
+{% if user.is_authenticated %}<div class="identity">{% if user.is_staff %}{{ user.get_full_name|default:user.username }}{% elif user.student %}<a href="{% url 'student_profile' %}">{{ user.student.name }}</a>{% else %}{{ user.username }}{% endif %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">退出登录</button></form></div>{% endif %}</header>
 {% if user.is_authenticated %}<aside class="nav" aria-label="主导航">
 {% if user.is_staff %}
 <a href="{% url 'staff' 'desk' %}" {% if section == 'desk' %}aria-current="page"{% endif %}>工作台</a>
@@ -20,6 +20,7 @@
 <a href="{% url 'choose' part.pk %}" {% if request.resolver_match.url_name == 'choose' or request.resolver_match.url_name == 'room' or request.resolver_match.url_name == 'confirm_bed' %}aria-current="page"{% endif %}>自主选床</a>
 {% endif %}
 <a href="{% url 'home' %}#arrangements">住宿安排</a>
+<a href="{% url 'student_profile' %}" {% if request.resolver_match.url_name == 'student_profile' %}aria-current="page"{% endif %}>个人信息</a>
 <a href="{% url 'student_services' %}" {% if request.resolver_match.url_name == 'student_services' %}aria-current="page"{% endif %}>调宿与报修</a>
 {% endif %}</aside>{% endif %}
 <main class="{% if user.is_authenticated %}workspace{% else %}welcome{% endif %}">

@@ -1,0 +1,19 @@
+{% extends 'housing/base.html' %}
+{% block content %}
+<a href="{{ back }}">返回{% if batch %}批次名单{% else %}学生档案{% endif %}</a>
+<h1>{{ title }}</h1>
+<section class="card">
+<p>{% if batch %}为「{{ batch.name }}」导入已建档学生，只读取「学号」一列。也可以直接上传含完整档案的表格。{% else %}第一行填写「学号、姓名、性别、院系、入学年份、班级」，学号用十位数字。新账号使用学号登录。{% endif %}</p>
+<p class="muted">支持 .xlsx 和 UTF-8 CSV。Excel 读取第一张表。每次最多 2000 行，文件不超过 2 MB。</p>
+{% for error in errors %}<p class="message error">{{ error }}</p>{% endfor %}
+<form method="post" enctype="multipart/form-data" class="actions">{% csrf_token %}
+<label>选择文件 <input type="file" name="file" accept=".csv,.xlsx" required></label>
+<button class="primary" name="action" value="preview">预览导入</button></form>
+</section>
+{% if previewed %}<section class="card"><h2>导入预览</h2>
+<p>新增 {{ new_count }} 人，已存在 {{ existing_count }} 人。{% if new_count > 20 %}下表显示前 20 条。{% endif %}</p>
+{% if rows %}<div class="scroll"><table><thead><tr>{% for col in columns %}<th>{{ col }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if confirmation %}<form method="post" class="actions end">{% csrf_token %}<input type="hidden" name="token" value="{{ confirmation }}">
+<button class="primary" name="action" value="confirm">确认导入</button></form>{% endif %}</section>{% endif %}
+{% endblock %}
